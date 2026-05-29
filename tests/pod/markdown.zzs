@@ -1,0 +1,64 @@
+from test/more import *;
+from pod/markdown import PodMarkdown;
+from pod/parser import PodDocument, PodNode, parse_pod;
+
+let doc := parse_pod(
+	"=head1 NAME\n\n"
+	_ "pod/markdown - Render POD as Markdown. See "
+	_ "L<Zuzu|https://zuzulang.org/>, L</METHODS>, and L<pod/parser>. "
+	_ "Use C<<< spaced code >>> and B<< spaced bold >>.\n\n"
+	_ "=head2 METHODS\n\n"
+	_ "=over 4\n\n"
+	_ "=item * C<< renderer.render(PodDocument document) >>\n\n"
+	_ "Render a document.\n\n"
+	_ "  say(renderer.render(doc));\n\n"
+	_ "=item * B<Mutable> nodes\n\n"
+	_ "Nodes can be changed before rendering.\n\n"
+	_ "=back\n\n"
+	_ "=for markdown > Raw Markdown\n\n"
+	_ "=begin markdown\n\n"
+	_ "Extra Markdown block.\n\n"
+	_ "=end markdown\n\n"
+	_ "=begin html\n\n"
+	_ "<p>Not Markdown.</p>\n\n"
+	_ "=end html\n\n"
+	_ "=cut\n"
+);
+
+let renderer := new PodMarkdown();
+let markdown := renderer.render(doc);
+is(
+	markdown,
+	"# NAME\n\n"
+	_ "pod/markdown - Render POD as Markdown. See "
+	_ "[Zuzu](https://zuzulang.org/), [METHODS](#methods), and "
+	_ "[pod/parser](https://zuzulang.org/modules?q=pod%2Fparser&direct=1). "
+	_ "Use `spaced code` and **spaced bold**.\n\n"
+	_ "## METHODS\n\n"
+	_ "- * `renderer.render(PodDocument document)`\n\n"
+	_ "  Render a document.\n\n"
+	_ "          say(renderer.render(doc));\n"
+	_ "- * **Mutable** nodes\n\n"
+	_ "  Nodes can be changed before rendering.\n\n"
+	_ "> Raw Markdown\n\n"
+	_ "Extra Markdown block.",
+	"PodMarkdown.render renders document nodes",
+);
+is(
+	renderer.render_node( doc.first_by_type("heading") ),
+	"# NAME",
+	"render_node renders a single node",
+);
+
+let manual := new PodDocument();
+manual.append_child( new PodNode( kind: "heading", level: 3, text: "Manual" ) );
+manual.append_child(
+	new PodNode( kind: "paragraph", text: "Built with L<objects|/Manual>." ),
+);
+is(
+	renderer.render(manual),
+	"### Manual\n\nBuilt with [objects](#manual).",
+	"renderer accepts manually built PodDocument objects",
+);
+
+done_testing();

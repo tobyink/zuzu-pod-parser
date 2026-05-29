@@ -1,0 +1,68 @@
+from test/more import *;
+from pod/html import PodHTML;
+from pod/parser import PodDocument, PodNode, parse_pod;
+
+let doc := parse_pod(
+	"=head1 NAME\n\n"
+	_ "pod/html - Render B<POD> as HTML & escape things. See "
+	_ "L<Zuzu|https://zuzulang.org/>, L</METHODS>, and L<pod/parser>. "
+	_ "Use C<<< spaced code >>> and B<< spaced bold >>.\n\n"
+	_ "=head2 METHODS\n\n"
+	_ "=over 4\n\n"
+	_ "=item * C<< renderer.render(PodDocument document) >>\n\n"
+	_ "Render I<a document>.\n\n"
+	_ "  say(renderer.render(doc));\n\n"
+	_ "=item * B<Mutable> nodes\n\n"
+	_ "Nodes can be changed before rendering.\n\n"
+	_ "=back\n\n"
+	_ "=for html <hr>\n\n"
+	_ "=begin html\n\n"
+	_ "<aside>Raw HTML block.</aside>\n\n"
+	_ "=end html\n\n"
+	_ "=begin markdown\n\n"
+	_ "Not HTML.\n\n"
+	_ "=end markdown\n\n"
+	_ "=cut\n"
+);
+
+let renderer := new PodHTML();
+let html := renderer.render(doc);
+is(
+	html,
+	"<h1>NAME</h1>\n"
+	_ "<p>pod/html - Render <strong>POD</strong> as HTML &amp; "
+	_ "escape things. See <a href=\"https://zuzulang.org/\">Zuzu</a>, "
+	_ "<a href=\"#methods\">METHODS</a>, and "
+	_ "<a href=\"https://zuzulang.org/modules?q=pod%2Fparser&amp;direct=1\">"
+	_ "pod/parser</a>. Use <code>spaced code</code> and "
+	_ "<strong>spaced bold</strong>.</p>\n"
+	_ "<h2>METHODS</h2>\n"
+	_ "<ul>\n"
+	_ "<li>* <code>renderer.render(PodDocument document)</code>\n"
+	_ "<p>Render <em>a document</em>.</p>\n"
+	_ "<pre><code>  say(renderer.render(doc));</code></pre></li>\n"
+	_ "<li>* <strong>Mutable</strong> nodes\n"
+	_ "<p>Nodes can be changed before rendering.</p></li>\n"
+	_ "</ul>\n"
+	_ "<hr>\n"
+	_ "<aside>Raw HTML block.</aside>",
+	"PodHTML.render renders document nodes",
+);
+is(
+	renderer.render_node( doc.first_by_type("heading") ),
+	"<h1>NAME</h1>",
+	"render_node renders a single node",
+);
+
+let manual := new PodDocument();
+manual.append_child( new PodNode( kind: "heading", level: 3, text: "Manual" ) );
+manual.append_child(
+	new PodNode( kind: "paragraph", text: "Built with L<objects|/Manual>." ),
+);
+is(
+	renderer.render(manual),
+	"<h3>Manual</h3>\n<p>Built with <a href=\"#manual\">objects</a>.</p>",
+	"renderer accepts manually built PodDocument objects",
+);
+
+done_testing();

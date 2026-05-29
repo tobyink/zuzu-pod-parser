@@ -1,0 +1,187 @@
+from test/more import *;
+from pod/parser import
+	PodDocument,
+	PodNode,
+	PodParser,
+	load_pod,
+	parse_pod,
+	parse_pod_string;
+from std/io import Path;
+
+let doc := parse_pod_string(
+	"ignored();\n"
+	_ "=encoding utf8\n\n"
+	_ "=head1 NAME\n\n"
+	_ "pod/parser - Parse POD.\n"
+	_ "Second line folds in.\n\n"
+	_ "=head2 LIST\n\n"
+	_ "=over 4\n\n"
+	_ "=item * C<< parse_pod(String|Path source) >>\n\n"
+	_ "Parse from a string or path.\n\n"
+	_ "  say(\"verbatim\");\n"
+	_ "  say(\"block\");\n\n"
+	_ "=back\n\n"
+	_ "=for html <p>raw</p>\n\n"
+	_ "=begin comment\n\n"
+	_ "hidden note\n\n"
+	_ "=end comment\n\n"
+	_ "=cut\n"
+	_ "ignored after cut\n"
+);
+
+ok( doc instanceof PodDocument, "parse_pod_string returns a document object" );
+is( doc.type(), "document", "document has a node type" );
+is( doc.encoding(), "utf8", "encoding is captured on the document" );
+is( doc.child(1).type(), "heading", "head1 becomes a heading node" );
+is( doc.child(1).level(), 1, "heading level is numeric" );
+is( doc.child(1).text(), "NAME", "heading text is captured" );
+is(
+	doc.child(2).text(),
+	"pod/parser - Parse POD. Second line folds in.",
+	"ordinary paragraph lines are folded",
+);
+
+let wrapped := parse_pod_string(
+	"=head1 WRAP\n\n"
+	_ "This paragraph is wrapped\n"
+	_ "across three source\n"
+	_ "lines.\n\n"
+	_ "This is a second paragraph.\n\n"
+	_ "=over 4\n\n"
+	_ "=item * Wrapped item\n\n"
+	_ "The item body is also\n"
+	_ "soft wrapped.\n\n"
+	_ "  code keeps\n"
+	_ "  its breaks\n\n"
+	_ "=back\n\n"
+	_ "=cut\n",
+);
+is(
+	wrapped.child(1).text(),
+	"This paragraph is wrapped across three source lines.",
+	"paragraph source line breaks are unwrapped",
+);
+is(
+	wrapped.child(2).text(),
+	"This is a second paragraph.",
+	"blank lines remain paragraph breaks",
+);
+is(
+	wrapped.child(3).first_child().child(0).text(),
+	"The item body is also soft wrapped.",
+	"list item paragraphs are unwrapped",
+);
+is(
+	wrapped.child(3).first_child().child(1).text(),
+	"  code keeps\n  its breaks",
+	"verbatim blocks keep source line breaks",
+);
+
+let nested := parse_pod_string(
+	"=over 4\n\n"
+	_ "=item Parent\n\n"
+	_ "Parent body.\n\n"
+	_ "=over 2\n\n"
+	_ "=item * Child\n\n"
+	_ "Child body.\n\n"
+	_ "=back\n\n"
+	_ "=back\n\n"
+	_ "=cut\n",
+);
+let parent_item := nested.first_child().first_child();
+is(
+	parent_item.child(1).type(),
+	"list",
+	"nested over remains inside the current item",
+);
+is(
+	parent_item.child(1).first_child().text(),
+	"* Child",
+	"nested item text is preserved",
+);
+is(
+	parent_item.child(1).first_child().first_child().text(),
+	"Child body.",
+	"nested item body is preserved",
+);
+
+let list := doc.child(4);
+is( list.type(), "list", "over creates a list node" );
+is( list.indent(), "4", "over captures indentation hint" );
+is( list.first_child().type(), "item", "item creates an item node" );
+is(
+	list.first_child().text(),
+	"* C<< parse_pod(String|Path source) >>",
+	"item text is captured",
+);
+is(
+	list.first_child().child(0).text(),
+	"Parse from a string or path.",
+	"paragraph under item is nested",
+);
+is(
+	list.first_child().child(1).text(),
+	"  say(\"verbatim\");\n  say(\"block\");",
+	"verbatim block is preserved",
+);
+is( list.first_child().parent(), list, "parent links are maintained" );
+
+let for_node := doc.child(5);
+is( for_node.type(), "for", "for command is represented" );
+is( for_node.target(), "html", "for target is captured" );
+is( for_node.text(), "<p>raw</p>", "for body is captured" );
+
+let block := doc.child(6);
+is( block.type(), "block", "begin/end creates a block node" );
+is( block.target(), "comment", "block target is captured" );
+is( block.first_child().text(), "hidden note", "block content is nested" );
+is( doc.length(), 7, "content after cut is ignored" );
+
+is( doc.find_by_type("heading").length(), 2, "find_by_type finds descendants" );
+is(
+	doc.first_by_type("verbatim").text(),
+	"  say(\"verbatim\");\n  say(\"block\");",
+	"first_by_type returns the first matching node",
+);
+like( doc.text_content(), /Parse POD/, "text_content aggregates node text" );
+
+let added := new PodNode( kind: "paragraph", text: "Added paragraph." );
+is( doc.append_child(added), added, "append_child returns the appended node" );
+is( added.parent(), doc, "append_child updates the parent" );
+is( doc.last_child().text(), "Added paragraph.", "last_child sees appended node" );
+is( doc.remove_child(added), added, "remove_child returns removed node" );
+is( added.parent(), null, "remove_child clears parent" );
+
+let replacement := new PodNode( kind: "paragraph", text: "Replacement." );
+doc.replace_children( [ replacement ] );
+is( doc.length(), 1, "replace_children replaces existing children" );
+is( doc.first_child().text(), "Replacement.", "replacement child is present" );
+doc.clear_children();
+is( doc.length(), 0, "clear_children removes children" );
+
+let direct := parse_pod("=head1 NAME\n\nDirect\n\n=cut\n");
+is( direct.child(1).text(), "Direct", "parse_pod accepts a string" );
+
+let path := Path.tempfile();
+path.spew_utf8("=head1 FILE\n\nFrom disk.\n\n=cut\n");
+let from_path := load_pod(path);
+is( from_path.first_child().text(), "FILE", "load_pod reads a Path" );
+like( from_path.source(), /./, "Path parsing records a source" );
+is(
+	parse_pod(path).child(1).text(),
+	"From disk.",
+	"parse_pod accepts a Path",
+);
+
+let parser := new PodParser();
+is(
+	parser.parse("=head1 OO\n\nWrapper.\n\n=cut\n").first_child().text(),
+	"OO",
+	"PodParser.parse delegates to parse_pod",
+);
+
+like( exception( function() {
+	parse_pod(42);
+} ), /String or std\/io Path/, "invalid source types are rejected" );
+
+done_testing();

@@ -1,0 +1,97 @@
+from test/more import *;
+from pod/ansi import PodANSI;
+from pod/parser import PodDocument, PodNode, parse_pod;
+from std/string import contains;
+from std/tui import ansi_esc;
+
+let esc := ansi_esc();
+let doc := parse_pod(
+	"=head1 NAME\n\n"
+	_ "Render B<bold>, I<underlined>, C<code>, and L<pod/parser> links "
+	_ "with C<<< spaced code >>> and B<< spaced bold >> wrapping.\n\n"
+	_ "=over 4\n\n"
+	_ "=item * B<Item heading>\n\n"
+	_ "A list item with a long enough body to wrap at a narrow width.\n\n"
+	_ "  say(\"code block\");\n\n"
+	_ "=over 2\n\n"
+	_ "=item * Nested child\n\n"
+	_ "Nested body.\n\n"
+	_ "=back\n\n"
+	_ "After nested list.\n\n"
+	_ "=item * Second item\n\n"
+	_ "Another body.\n\n"
+	_ "=back\n\n"
+	_ "=for ansi raw ansi block\n\n"
+	_ "=cut\n"
+);
+
+let renderer := new PodANSI( width: 42 );
+let rendered := renderer.render(doc);
+ok(
+	contains( rendered, esc _ "[1;97mNAME" _ esc _ "[0m" ),
+	"headings are bright bold white",
+);
+ok(
+	contains( rendered, esc _ "[1mbold" _ esc _ "[0m" ),
+	"B<> is bold",
+);
+ok(
+	contains( rendered, esc _ "[1mspaced bold" _ esc _ "[0m" ),
+	"B<< >> trims surrounding whitespace",
+);
+ok(
+	contains( rendered, esc _ "[4munderlined" _ esc _ "[0m" ),
+	"I<> is underlined",
+);
+ok(
+	contains( rendered, esc _ "[36mcode" _ esc _ "[0m" ),
+	"C<> is cyan",
+);
+ok(
+	contains( rendered, esc _ "[36mspaced code" _ esc _ "[0m" ),
+	"C<<< >>> trims surrounding whitespace",
+);
+ok(
+	contains( rendered, esc _ "[33mpod/parser" _ esc _ "[0m" )
+		and contains(
+			rendered,
+			"<https://zuzulang.org/modules?q=pod%2Fparser&direct=1>",
+		),
+	"L<> is yellow and links modules to Zuzulang direct search",
+);
+like( rendered, /\nwrapping\./, "paragraph text wraps" );
+ok(
+	contains( rendered, "  " _ esc _ "[36m  say(\"code block\");" _ esc _ "[0m" ),
+	"verbatim blocks are cyan",
+);
+like( rendered, /raw ansi block/, "for ansi blocks render" );
+unlike( rendered, /\n  with wrapping\./, "list wrapping is not double-applied" );
+ok(
+	contains( rendered, "\n\n* Second item" ),
+	"list items are separated by a blank line",
+);
+ok(
+	contains( rendered, "\n  * Nested child" )
+		and not contains( rendered, "\n- * Nested child" ),
+	"nested list items are indented",
+);
+ok(
+	contains( rendered, "    Nested body.\n\n  After nested list." ),
+	"paragraphs after nested lists are separated",
+);
+
+let manual := new PodDocument();
+manual.append_child( new PodNode( kind: "heading", text: "Manual" ) );
+manual.append_child(
+	new PodNode(
+		kind: "paragraph",
+		text: "Manual text is wrapped at the configured width.",
+	),
+);
+like(
+	( new PodANSI( width: 24 ) ).render(manual),
+	/\nat the configured/,
+	"manual documents render and wrap",
+);
+
+done_testing();
