@@ -6,6 +6,7 @@ from pod/markdown import PodMarkdown;
 from pod/parser import parse_pod;
 from std/getopt import Getopt;
 from std/io import Path, STDIN, STDOUT, STDERR;
+from std/proc import Env;
 from std/string import ends_with, join, split, substr;
 
 function _usage () {
@@ -18,6 +19,7 @@ function _usage () {
 		"  -o, --output FILE    Write output to FILE instead of STDOUT",
 		"  -I, --include PATH   Prepend a module search path",
 		"  -M, --module         Read input as a module name from include paths",
+		"      --bin            Search PATH for the input file",
 		"  -h, --help           Show this help",
 	] ) _ "\n";
 }
@@ -85,6 +87,24 @@ function _include_paths ( extra ) {
 	return out;
 }
 
+function _path_separator () {
+	return _is_windows_platform() ? ";" : ":";
+}
+
+function _path_search_file ( String target ) {
+	return null if target eq "";
+
+	let path_env := Env.get( "PATH", "" );
+	return null if path_env eq "";
+
+	for ( let root in split( path_env, _path_separator() ) ) {
+		next if root eq "";
+		let path := ( new Path(root) ).child(target);
+		return path if path.exists() and path.is_file();
+	}
+	return null;
+}
+
 function _module_path ( String module_name, includes ) {
 	let relative := ends_with( module_name, ".zzm" )
 		? module_name
@@ -111,7 +131,22 @@ function _read_module ( argv, includes ) {
 	return path.slurp_utf8();
 }
 
-function _read_input ( argv, Boolean module_mode, includes ) {
+function _read_file ( String target, Boolean bin_mode ) {
+	if ( bin_mode ) {
+		let bin_path := _path_search_file(target);
+		return bin_path.slurp_utf8() if bin_path != null;
+	}
+
+	let path := new Path(target);
+	return path.slurp_utf8() if path.exists() and path.is_file();
+
+	let fallback_path := _path_search_file(target);
+	return fallback_path.slurp_utf8() if fallback_path != null;
+
+	return path.slurp_utf8();
+}
+
+function _read_input ( argv, Boolean module_mode, Boolean bin_mode, includes ) {
 	if ( module_mode ) {
 		return _read_module( argv, includes );
 	}
@@ -121,7 +156,23 @@ function _read_input ( argv, Boolean module_mode, includes ) {
 	if ( argv.length() > 1 ) {
 		die "pod_parse: expected at most one input file";
 	}
-	return ( new Path(argv[0]) ).slurp_utf8();
+	return _read_file( "" _ argv[0], bin_mode );
+}
+
+function _option_value ( options, String key, fallback ) {
+	if ( options.exists(key) ) {
+		let value := options.get( key, fallback );
+		return fallback if value == null;
+		return fallback if typeof value eq "Boolean" and value == false;
+		return value;
+	}
+	return fallback;
+}
+
+function _option_bool ( options, String key ) {
+	return false unless options.exists(key);
+	let value := options.get( key, false );
+	return value == true or value == 1;
 }
 
 function _render ( doc, String format, Number width ) {
@@ -147,6 +198,7 @@ function _run ( argv ) {
 			"output|o=s",
 			"include|I=s@",
 			"module|M",
+			"bin",
 		],
 	);
 	if ( not parsed{ok} ) {
@@ -156,27 +208,29 @@ function _run ( argv ) {
 	}
 
 	let opts := parsed{options};
-	if ( opts{help} ) {
+	if ( _option_bool( opts, "help" ) ) {
 		STDOUT.print(_usage());
 		return 0;
 	}
 
-	let format := opts{format} == null ? "ansi" : lc( "" _ opts{format} );
-	let width := opts{width} == null ? 80 : opts{width};
+	let format := lc( "" _ _option_value( opts, "format", "ansi" ) );
+	let width := _option_value( opts, "width", 80 );
 	if ( width < 1 ) {
 		die "pod_parse: width must be a positive integer";
 	}
 
 	let input := _read_input(
 		parsed{argv},
-		opts{module} ? true : false,
-		opts{include},
+		_option_bool( opts, "module" ),
+		_option_bool( opts, "bin" ),
+		_option_value( opts, "include", [] ),
 	);
 	let doc := parse_pod(input);
 	let output := _render( doc, format, width );
 
-	if ( opts{output} != null ) {
-		( new Path( "" _ opts{output} ) ).spew_utf8(output);
+	let output_path := _option_value( opts, "output", null );
+	if ( output_path != null ) {
+		( new Path( "" _ output_path ) ).spew_utf8(output);
 	}
 	else {
 		STDOUT.print(output);

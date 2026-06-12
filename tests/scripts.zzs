@@ -1,0 +1,109 @@
+from test/more import *;
+
+requires_capability( "fs" );
+requires_capability( "proc" );
+
+if ( not __system__.get( "deny_js", true ) ) {
+	skip_all("nested zuzu-js Proc.run does not pass child arguments");
+}
+
+from std/io import Path;
+from std/proc import Env, Proc;
+
+function _path_separator () {
+	if ( "platform" in __system__ ) {
+		let platform := lc( "" _ __system__.get("platform") );
+		return ( platform eq "windows" or platform eq "mswin32" ) ? ";" : ":";
+	}
+	return ":";
+}
+
+let root := Path.cwd();
+let script := root.child("scripts").child("pod_parse");
+let temp := Path.tempdir();
+let bin_dir := temp.child("bin");
+let work_dir := temp.child("work");
+bin_dir.mkdir();
+work_dir.mkdir();
+
+work_dir.child("sample.pod").spew_utf8("""
+=pod
+
+=head1 LOCAL TITLE
+
+=cut
+""");
+
+bin_dir.child("sample.pod").spew_utf8("""
+=pod
+
+=head1 PATH TITLE
+
+=cut
+""");
+
+bin_dir.child("only-path.pod").spew_utf8("""
+=pod
+
+=head1 FALLBACK PATH TITLE
+
+=cut
+""");
+
+Env.set(
+	"PATH",
+	bin_dir.to_String() _ _path_separator() _ Env.get( "PATH", "" ),
+);
+Env.set( "ZUZULIB", root.child("modules").to_String() );
+let configured_zuzu := Env.get( "ZUZU", "" );
+Env.set( "ZUZU", configured_zuzu ) if configured_zuzu ne "";
+
+function _run_pod_parse ( Array args ) {
+	let command_args := [ script.to_String() ];
+	for ( let arg in args ) {
+		command_args.push(arg);
+	}
+
+	return Proc.run(
+		"zuzu",
+		command_args,
+		{
+			capture_stdout: true,
+			capture_stderr: true,
+			cwd: work_dir.to_String(),
+		},
+	);
+}
+
+let default_run := _run_pod_parse([
+	"--format",
+	"markdown",
+	"sample.pod",
+]);
+is( default_run{exit_code}, 0, "pod_parse reads a direct file by default" );
+like( default_run{stdout}, /LOCAL TITLE/, "default mode prefers direct file" );
+unlike( default_run{stdout}, /PATH TITLE/, "default mode does not prefer PATH" );
+
+let bin_run := _run_pod_parse([
+	"--bin",
+	"--format",
+	"markdown",
+	"sample.pod",
+]);
+is( bin_run{exit_code}, 0, "pod_parse --bin exits successfully" );
+like( bin_run{stdout}, /PATH TITLE/, "pod_parse --bin searches PATH first" );
+unlike( bin_run{stdout}, /LOCAL TITLE/, "pod_parse --bin does not prefer direct file" );
+
+let fallback_run := _run_pod_parse([
+	"--format",
+	"markdown",
+	"only-path.pod",
+]);
+is( fallback_run{exit_code}, 0, "pod_parse falls back to PATH" );
+like(
+	fallback_run{stdout},
+	/FALLBACK PATH TITLE/,
+	"pod_parse fallback renders PATH file",
+);
+
+done_testing();

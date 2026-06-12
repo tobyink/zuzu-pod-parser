@@ -135,7 +135,7 @@ let block := doc.child(6);
 is( block.type(), "block", "begin/end creates a block node" );
 is( block.target(), "comment", "block target is captured" );
 is( block.first_child().text(), "hidden note", "block content is nested" );
-is( doc.length(), 7, "content after cut is ignored" );
+is( doc.child_count(), 7, "content after cut is ignored" );
 
 is( doc.find_by_type("heading").length(), 2, "find_by_type finds descendants" );
 is(
@@ -154,10 +154,10 @@ is( added.parent(), null, "remove_child clears parent" );
 
 let replacement := new PodNode( kind: "paragraph", text: "Replacement." );
 doc.replace_children( [ replacement ] );
-is( doc.length(), 1, "replace_children replaces existing children" );
+is( doc.child_count(), 1, "replace_children replaces existing children" );
 is( doc.first_child().text(), "Replacement.", "replacement child is present" );
 doc.clear_children();
-is( doc.length(), 0, "clear_children removes children" );
+is( doc.child_count(), 0, "clear_children removes children" );
 
 let direct := parse_pod("=head1 NAME\n\nDirect\n\n=cut\n");
 is( direct.child(1).text(), "Direct", "parse_pod accepts a string" );

@@ -24,8 +24,9 @@ regions and assembles the documentation into mutable DOM-like objects.
 
 The returned object is a C<PodDocument>. Its children are C<PodNode>
 objects. Nodes expose methods for DOM traversal, inspection, and
-manipulation, including C<children>, C<child>, C<append_child>,
-C<remove_child>, C<descendants>, C<find_by_type>, and C<text_content>.
+manipulation, including C<children>, C<child>, C<child_count>,
+C<append_child>, C<remove_child>, C<descendants>, C<find_by_type>, and
+C<text_content>.
 
 Paragraph nodes are unwrapped while parsing: a blank line starts a new
 paragraph, but a single newline inside paragraph text is treated as a
@@ -169,6 +170,10 @@ class PodNode {
 	}
 
 	method length () {
+		return children.length();
+	}
+
+	method child_count () {
 		return children.length();
 	}
 
@@ -565,10 +570,10 @@ function _canonical_path ( Path path ) {
 		canonical := path.absolute();
 	}
 	if ( canonical == null ) {
-		return path.to_String;
+		return path.to_String();
 	}
 	if ( typeof canonical eq "Path" ) {
-		return canonical.to_String;
+		return canonical.to_String();
 	}
 	return "" _ canonical;
 }
